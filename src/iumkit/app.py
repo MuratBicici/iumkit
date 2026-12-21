@@ -4,6 +4,7 @@ import faulthandler
 import logging
 import logging.handlers
 import os
+import subprocess
 import sys
 import time
 from collections.abc import Callable
@@ -14,17 +15,26 @@ from PySide6.QtGui import QSurfaceFormat
 from PySide6.QtNetwork import QLocalServer, QLocalSocket
 from PySide6.QtWidgets import QApplication
 
-from . import __version__, registry
+from . import __version__, launch, packs, registry
 from .manifest import Manifest, ManifestError, engine_fits
 from .paths import WINDOWS, module_root
 
 log = logging.getLogger("ium.app")
+SETTLED = 10_000  # a new version that has run this long is a good one
+_again = False
 
 
 def launch_command(manifest: Manifest, *arguments: str) -> str:
     """Command line that starts this module again, for the Run key and similar."""
     program = f'"{sys.executable}"' if getattr(sys, "frozen", False) else f'"{sys.executable}" -m {manifest.id}'
     return " ".join([program, *arguments])
+
+
+def restart(app: QApplication) -> None:
+    """Ends the program and starts it again, quietly: a new version is there."""
+    global _again
+    _again = True
+    app.quit()
 
 
 class Instance(QObject):
@@ -122,6 +132,10 @@ def run(manifest: Manifest, start: Callable[[QApplication, Instance], Callable[[
     if not engine_fits(manifest.engine, __version__):
         raise ManifestError(f"{manifest.name} needs engine {manifest.engine}, this is {__version__}")
 
+    pack = str(launch.current.root) if launch.current else ""
+    if "--register" in sys.argv:  # an installer: a host such as Corium may use the module without its ever having been started
+        registry.register(manifest, sys.executable, pack, always=True)
+        return 0
     command = next((c for c in (*manifest.commands, "quit") if f"--{c}" in sys.argv), "wait" if "--wait" in sys.argv else manifest.commands[0])
     surface = QSurfaceFormat.defaultFormat()
     surface.setAlphaBufferSize(8)
@@ -141,7 +155,7 @@ def run(manifest: Manifest, start: Callable[[QApplication, Instance], Callable[[
         return 0
     if not instance.claim(command):
         return 0
-    registry.register(manifest, sys.executable)
+    registry.register(manifest, sys.executable, pack)
     handle = start(app, instance)
 
     def dispatch(text: str) -> None:
@@ -153,7 +167,12 @@ def run(manifest: Manifest, start: Callable[[QApplication, Instance], Callable[[
     instance.received.connect(dispatch)
     log.info("%s %s is ready", manifest.name, manifest.version)
     QTimer.singleShot(0, lambda: dispatch(command))
+    if launch.current:
+        QTimer.singleShot(SETTLED, lambda: packs.settled(launch.current))
     code = app.exec()
     instance.release()
+    if _again:
+        arguments = [] if getattr(sys, "frozen", False) else ["-m", manifest.id]
+        subprocess.Popen([sys.executable, *arguments, "--wait"], close_fds=True)
     logging.shutdown()
     return code

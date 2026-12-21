@@ -4,3 +4,10 @@ Pill 1.0 Pill.qml
 Switch 1.0 Switch.qml
 Label 1.0 Label.qml
 GeneralSettings 1.0 GeneralSettings.qml
+SettingsPage 1.0 SettingsPage.qml
+SharedSettings 1.0 SharedSettings.qml
+SettingsGroup 1.0 SettingsGroup.qml
+SettingSwitch 1.0 SettingSwitch.qml
+SettingChoice 1.0 SettingChoice.qml
+AppearanceSettings 1.0 AppearanceSettings.qml
+UpdateSettings 1.0 UpdateSettings.qml

@@ -13,7 +13,7 @@ from PySide6.QtCore import Property, QObject, QRect, QRectF, QTimer, QUrl, Signa
 from PySide6.QtGui import QAction, QIcon
 from PySide6.QtWidgets import QMenu, QSystemTrayIcon
 
-from . import app, autostart
+from . import app, autostart, launch, updates
 from .hotkey import Hotkey, parse
 from .i18n import I18n
 from .manifest import Manifest
@@ -28,19 +28,22 @@ log = logging.getLogger("ium.module")
 
 class Host(Protocol):
     """What a host gives the modules it runs: its colours. A host may also have `neighbour(module_id)`, the other module it runs
-    with that id or None; modules reach it through `Module.neighbour`, which works with hosts that do not have it."""
+    with that id or None; modules reach it through `Module.neighbour`, which works with hosts that do not have it. And it may have
+    `manifest` and `show_settings()`: the modules' settings then say who looks after the look and the updates, and lead there."""
 
     theme: Theme
 
 
 class System(QObject):
-    """Start with Windows and the shortcut, as the settings page sees them."""
+    """Start with Windows, the shortcut, the updates and the host, as the settings page sees them."""
 
     changed = Signal()
 
-    def __init__(self, manifest: Manifest, settings: Settings, hotkey: Hotkey, hosted: bool = False) -> None:
+    def __init__(self, manifest: Manifest, settings: Settings, hotkey: Hotkey, hosted: bool = False, host: Host | None = None,
+                 updates: QObject | None = None) -> None:
         super().__init__()
         self._manifest, self._settings, self._hotkey, self._taken, self._hosted = manifest, settings, hotkey, False, hosted
+        self._host, self._updates = host, updates
         hotkey.failed.connect(self._failed)
         self.start()
 
@@ -56,12 +59,20 @@ class System(QObject):
     version = Property(str, lambda self: self._manifest.version, constant=True)
     shortcutTaken = Property(bool, lambda self: self._taken, notify=changed)
     hosted = Property(bool, lambda self: self._hosted, constant=True)  # then the host starts with Windows, not the module
+    hostName = Property(str, lambda self: self._host.manifest.name if self._host and hasattr(self._host, "show_settings") else "", constant=True)
+    updates = Property(QObject, lambda self: self._updates, constant=True)  # None inside a host, which looks after them
     autostart = Property(bool, lambda self: autostart.enabled(self._manifest.name), notify=changed)
 
     @Slot(bool)
     def setAutostart(self, on: bool) -> None:
         autostart.enable(self._manifest.name, app.launch_command(self._manifest, "--wait") if on else None)
         self.changed.emit()
+
+    @Slot()
+    def openHost(self) -> None:
+        """The host's settings, where the look and the updates of all its modules are."""
+        if self.hostName:
+            QTimer.singleShot(0, self._host.show_settings)  # not inside the click that closes this window
 
     @Slot(str, result=bool)
     def setShortcut(self, text: str) -> bool:
@@ -104,7 +115,8 @@ class Module(QObject):
         self.theme = host.theme if host else Theme()
         self.hotkey = Hotkey()
         self.hotkey.pressed.connect(lambda: self.handle("show"))
-        self.system = System(manifest, self.settings, self.hotkey, hosted=host is not None)
+        self.updates = updates.Updates(self.theme.family, self.update_subjects, self.renew) if host is None else None
+        self.system = System(manifest, self.settings, self.hotkey, hosted=host is not None, host=host, updates=self.updates)
         self.window: OverlayWindow | None = None
         self._trims = host is None and self.trims
         self._pending: tuple[str, QRect | None] | None = None  # a command (and its bar piece) that came while the window was closing
@@ -116,6 +128,7 @@ class Module(QObject):
         self.tray: QSystemTrayIcon | None = None
         if host is None:
             self._make_tray()
+            self.updates.found.connect(self._updates_found)
 
     # --- for the module to fill in ---
     def context(self) -> dict[str, object]:
@@ -147,6 +160,22 @@ class Module(QObject):
         """The module with that id if the same host runs it, else None (also when running alone). Ask each time: modules come and go."""
         find = getattr(self.host, "neighbour", None)
         return find(module_id) if find and module_id != self.manifest.id else None
+
+    # --- updates, for a module on its own; a host does this for the modules it runs ---
+    def update_subjects(self) -> list[updates.Subject]:
+        m = self.manifest
+        return [updates.Subject(m.id, m.name, m.version, m.update, packed=launch.current is not None)]
+
+    def renew(self, _module_id: str, now: bool) -> bool:
+        """Starts again with the newest version, but not under the user's hands."""
+        if not now and self.window and self.window.isVisible():
+            return False
+        app.restart(self.qt)
+        return True
+
+    def _updates_found(self, names: list[str]) -> None:
+        if self.tray:
+            self.tray.showMessage(self.manifest.name, self.i18n.text("update_found", names=", ".join(names)), self.tray.icon(), 6000)
 
     # --- tray ---
     def _make_tray(self) -> None:
@@ -227,6 +256,8 @@ class Module(QObject):
                 QTimer.singleShot(500, trim_memory)
 
     def stop(self) -> None:
+        if self.updates:
+            self.updates.stop()
         if self.tray:
             self.tray.hide()
         self.hotkey.release()
@@ -242,6 +273,8 @@ def run(module: type[Module], folder: Path) -> int:
         made = module(qt, manifest, folder)
         keep.append(made)
         qt.aboutToQuit.connect(made.stop)
+        updates.tidy()
+        made.updates.start()
         return made.handle
 
     return app.run(manifest, start)

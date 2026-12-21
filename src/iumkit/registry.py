@@ -8,27 +8,30 @@ from .paths import family_root
 from .store import read_json, write_json
 
 
-def _folder() -> Path:
+def folder() -> Path:
     return family_root() / "modules"
 
 
-def register(manifest: Manifest, executable: str) -> None:
-    path = _folder() / f"{manifest.id}.json"
+def register(manifest: Manifest, executable: str, pack: str = "", always: bool = False) -> None:
+    """`pack`: where the module's own code lies beside its program, for a host that is a packaged program itself.
+    always: write it even when nothing is new, so a running host notices that the module was installed again."""
+    path = folder() / f"{manifest.id}.json"
     old = read_json(path, {})
     # entry: where a host finds the module's class, when the module is installed in the host's own Python
-    entry = {"id": manifest.id, "name": manifest.name, "version": manifest.version, "executable": executable, "entry": manifest.entry}
-    if {k: old.get(k) for k in entry} != entry:
+    entry = {"id": manifest.id, "name": manifest.name, "version": manifest.version, "executable": executable, "entry": manifest.entry,
+             "pack": pack, "update": manifest.update}
+    if always or {k: old.get(k) for k in entry} != entry:
         write_json(path, {**entry, "since": old.get("since", int(time.time()))})
 
 
 def unregister(module_id: str) -> None:
-    (_folder() / f"{module_id}.json").unlink(missing_ok=True)
+    (folder() / f"{module_id}.json").unlink(missing_ok=True)
 
 
 def installed() -> list[dict]:
     """Registered modules whose program still exists."""
     found = []
-    for path in sorted(_folder().glob("*.json")) if _folder().is_dir() else []:
+    for path in sorted(folder().glob("*.json")) if folder().is_dir() else []:
         entry = read_json(path, {})
         if entry.get("id") and entry.get("executable") and Path(entry["executable"]).exists():
             found.append(entry)

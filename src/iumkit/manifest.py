@@ -8,6 +8,8 @@ from .store import read_json
 
 CAPSULES = ("left", "center", "right")
 ENTRY = re.compile(r"[a-z_][a-z0-9_]*(\.[a-z_][a-z0-9_]*)*:[A-Za-z_]\w*")
+MODULE = re.compile(r"[A-Za-z_]\w*(\.[A-Za-z_]\w*)*")
+REPOSITORY = re.compile(r"[A-Za-z0-9][A-Za-z0-9-]{0,38}/[A-Za-z0-9_-][A-Za-z0-9._-]{0,99}")
 
 
 class ManifestError(ValueError):
@@ -70,6 +72,8 @@ class Manifest:
     commands: tuple[str, ...] = ("show",)
     entry: str = ""  # "package.module:Class", for a host such as Corium that runs the module inside itself
     bar: tuple[BarPiece, ...] = ()
+    needs: tuple[str, ...] = ()  # imports besides Python, Qt and the engine; a host without them cannot run the module
+    update: str = ""  # "owner/Repository" on GitHub, whose releases hold the updates
 
     @classmethod
     def load(cls, path: Path) -> "Manifest":
@@ -93,4 +97,9 @@ class Manifest:
         bar = tuple(BarPiece.read(piece, path.name) for piece in pieces)
         if len({piece.id for piece in bar}) != len(bar):
             raise ManifestError(f"{path.name}: two bar pieces have the same id")
-        return cls(data["id"], data["name"], data["version"], data["engine"], data.get("icon", ""), data.get("summary", {}), commands, entry, bar)
+        needs, update = data.get("needs", []), data.get("update", "")
+        if not isinstance(needs, list) or not all(isinstance(n, str) and MODULE.fullmatch(n) for n in needs):
+            raise ManifestError(f"{path.name}: bad needs")
+        if not isinstance(update, str) or update and not REPOSITORY.fullmatch(update):
+            raise ManifestError(f"{path.name}: bad update {update!r}")
+        return cls(data["id"], data["name"], data["version"], data["engine"], data.get("icon", ""), data.get("summary", {}), commands, entry, bar, tuple(needs), update)

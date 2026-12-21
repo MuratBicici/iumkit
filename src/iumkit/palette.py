@@ -89,12 +89,44 @@ def from_pixels(pixels: list[tuple[int, int, int]]) -> dict[str, str]:
             hue2, raw2 = (hue1 + 40) % 360, raw1
         sat1, sat2 = (max(0.50, min(0.85, raw)) for raw in (raw1, raw2))
         tint = 0.24
+    return _dark(hue1, sat1, hue2, sat2, tint)
 
+
+def _dark(hue1: float, sat1: float, hue2: float, sat2: float, tint: float) -> dict[str, str]:
     base = _rgb(hue1, tint, 0.10)
-    colors = {"base": base, "surface": _rgb(hue1, tint, 0.17), "hover": _rgb(hue1, tint, 0.25), "border": _rgb(hue1, tint, 0.28),
+    return _named({"base": base, "surface": _rgb(hue1, tint, 0.17), "hover": _rgb(hue1, tint, 0.25), "border": _rgb(hue1, tint, 0.28),
               "text": _rgb(hue1, tint + 0.06, 0.92), "muted": _rgb(hue1, tint * 0.8, 0.74),
-              "accent": _accent(hue1, sat1, base), "accent2": _accent(hue2, sat2, base)}
+              "accent": _accent(hue1, sat1, base), "accent2": _accent(hue2, sat2, base)})
+
+
+def _named(colors: dict[str, tuple[int, int, int]]) -> dict[str, str]:
     return {key: "#{:02x}{:02x}{:02x}".format(*colors[key]) for key in KEYS}
+
+
+def from_hue(hue: int) -> dict[str, str]:
+    """A dark theme around one colour; -1 is grey."""
+    return _dark(230, 0.10, 230, 0.10, 0.06) if hue < 0 else _dark(hue, 0.62, (hue + 40) % 360, 0.62, 0.24)
+
+
+def light(colors: dict[str, str]) -> dict[str, str]:
+    """The light version of a dark theme: the same hues, the lightness turned round."""
+    def parts(key: str) -> tuple[float, float, float]:
+        return _hsl(*(int(colors[key][i:i + 2], 16) for i in (1, 3, 5)))
+
+    hue, saturation, _ = parts("accent")
+    hue2, saturation2, _ = parts("accent2")
+    tint = min(0.45, saturation * 0.55)
+    base = _rgb(hue, tint, 0.965)
+
+    def ink(hue: float, saturation: float) -> tuple[int, int, int]:
+        for step in range(24):  # darker and darker until it reads well on the light base, also as a button under base-coloured text
+            color = _rgb(hue, min(0.75, saturation), 0.50 - step * 0.015)
+            if contrast(color, base) >= 5:
+                return color
+        return _rgb(hue, saturation, 0.15)
+
+    return _named({"base": base, "surface": _rgb(hue, tint, 0.915), "hover": _rgb(hue, tint, 0.86), "border": _rgb(hue, tint * 0.8, 0.80),
+                   "text": _rgb(hue, tint * 0.7, 0.12), "muted": _rgb(hue, tint * 0.4, 0.36), "accent": ink(hue, saturation), "accent2": ink(hue2, saturation2)})
 
 
 def from_image(image: QImage) -> dict[str, str] | None:

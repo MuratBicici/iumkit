@@ -1,15 +1,14 @@
 import QtQuick
 
 // Shortcut, start with Windows and language: the same in every module
-Column {
+SettingsGroup {
     id: page
     readonly property var t: i18n.t
     readonly property var c: theme.colors
     readonly property var v: settings.values
     property string note: ""
-    spacing: 12
+    title: t.general
 
-    Label { font.pixelSize: 13; color: page.c.accent; text: page.t.general }
     Item {
         width: parent.width; height: 36
         Label { text: page.t.shortcut; anchors.verticalCenter: parent.verticalCenter }
@@ -18,7 +17,7 @@ Column {
             objectName: "shortcut"
             property bool listening: activeFocus
             anchors.right: parent.right
-            width: Math.max(140, keysText.implicitWidth + 30); height: 36; radius: 12; color: page.c.surface
+            width: Math.max(140, keysText.implicitWidth + 30); height: 36; radius: 12; color: page.c.base
             border { width: 1; color: listening ? page.c.accent : page.c.border }
             Label {
                 id: keysText
@@ -47,19 +46,10 @@ Column {
         }
     }
     Label { dim: true; visible: text !== ""; width: parent.width; wrapMode: Text.Wrap; color: page.c.accent2; text: page.note || (system.shortcutTaken ? page.t.shortcut_taken : "") }
-    Item {
-        width: parent.width; height: 26
+    SettingSwitch {
+        objectName: "autostart"
         visible: !system.hosted  // inside a host, the host starts with Windows
-        Label { text: page.t.autostart; anchors.verticalCenter: parent.verticalCenter }
-        Switch { anchors.right: parent.right; on: system.autostart; onToggled: on => system.setAutostart(on) }
+        text: page.t.autostart; on: system.autostart; onToggled: on => system.setAutostart(on)
     }
-    Label { text: page.t.language }
-    Flow {
-        width: parent.width; spacing: 8
-        Repeater {
-            model: [{ id: "auto", name: page.t.language_auto }].concat(i18n.languages)
-            Pill { required property var modelData; text: modelData.name; on: page.v.language === modelData.id; onClicked: settings.write("language", modelData.id) }
-        }
-    }
-    Label { dim: true; text: system.name + " " + system.version }
+    SettingChoice { key: "language"; text: page.t.language; options: [{ id: "auto", name: page.t.language_auto }].concat(i18n.languages) }
 }
