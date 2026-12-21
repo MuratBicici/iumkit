@@ -1,0 +1,9 @@
+name: iumkit
+description: Installs the engine in the version this action is used in, for the builds of the ium modules
+# Used as `uses: MuratBicici/iumkit@v<version>` after setup-python. No key is needed while the repository is private:
+# its Actions settings let the owner's other repositories use it.
+runs:
+  using: composite
+  steps:
+    - shell: pwsh
+      run: pip install "$env:GITHUB_ACTION_PATH"
