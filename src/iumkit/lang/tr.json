@@ -1,0 +1,15 @@
+{
+  "_name": "Türkçe",
+  "general": "Genel",
+  "shortcut": "Kısayol",
+  "shortcut_press": "Tuşlara bas",
+  "shortcut_none": "Yok",
+  "shortcut_taken": "Bu kısayolu başka bir program kullanıyor",
+  "shortcut_bad": "Ctrl, Alt ya da Win ile birlikte bir harf veya rakam kullan",
+  "autostart": "Windows ile başlat",
+  "language": "Dil",
+  "language_auto": "Windows ile aynı",
+  "settings": "Ayarlar",
+  "tray_quit": "Çıkış",
+  "still_here": "{name} burada çalışmaya devam ediyor. {shortcut} ile açabilirsin."
+}

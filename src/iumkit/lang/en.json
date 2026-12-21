@@ -1,0 +1,15 @@
+{
+  "_name": "English",
+  "general": "General",
+  "shortcut": "Shortcut",
+  "shortcut_press": "Press the keys",
+  "shortcut_none": "None",
+  "shortcut_taken": "Another program uses this shortcut",
+  "shortcut_bad": "Use Ctrl, Alt or Win together with a letter or number",
+  "autostart": "Start with Windows",
+  "language": "Language",
+  "language_auto": "Like Windows",
+  "settings": "Settings",
+  "tray_quit": "Quit",
+  "still_here": "{name} keeps running here. Open it with {shortcut}."
+}

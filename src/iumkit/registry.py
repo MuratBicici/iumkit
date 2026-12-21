@@ -1,0 +1,39 @@
+"""Which ium modules are installed on this computer. Local files only, nothing is sent anywhere."""
+
+import time
+from pathlib import Path
+
+from .manifest import Manifest
+from .paths import family_root
+from .store import read_json, write_json
+
+
+def _folder() -> Path:
+    return family_root() / "modules"
+
+
+def register(manifest: Manifest, executable: str) -> None:
+    path = _folder() / f"{manifest.id}.json"
+    old = read_json(path, {})
+    # entry: where a host finds the module's class, when the module is installed in the host's own Python
+    entry = {"id": manifest.id, "name": manifest.name, "version": manifest.version, "executable": executable, "entry": manifest.entry}
+    if {k: old.get(k) for k in entry} != entry:
+        write_json(path, {**entry, "since": old.get("since", int(time.time()))})
+
+
+def unregister(module_id: str) -> None:
+    (_folder() / f"{module_id}.json").unlink(missing_ok=True)
+
+
+def installed() -> list[dict]:
+    """Registered modules whose program still exists."""
+    found = []
+    for path in sorted(_folder().glob("*.json")) if _folder().is_dir() else []:
+        entry = read_json(path, {})
+        if entry.get("id") and entry.get("executable") and Path(entry["executable"]).exists():
+            found.append(entry)
+    return found
+
+
+def siblings(module_id: str) -> list[dict]:
+    return [entry for entry in installed() if entry["id"] != module_id]
