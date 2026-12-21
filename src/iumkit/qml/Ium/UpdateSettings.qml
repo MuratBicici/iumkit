@@ -8,13 +8,13 @@ SettingsGroup {
     readonly property var t: i18n.t
     readonly property var entries: updates ? updates.entries : []
     readonly property bool single: entries.length === 1
-    readonly property var busy: entries.filter(e => ["available", "loading", "ready", "setup", "failed"].indexOf(e.state) >= 0)
+    readonly property var busy: entries.filter(e => ["available", "loading", "ready", "setup", "host", "failed"].indexOf(e.state) >= 0)
     readonly property var lines: single ? entries : busy
     title: t.updates
 
     function words(e) {
         if (e.checking) return t.update_checking
-        return (t["update_" + e.state] || e.state).replace("{version}", e.latest).replace("{part}", Math.round(e.progress * 100))
+        return (t["update_" + e.state] || e.state).replace("{version}", e.latest).replace("{host}", system.name).replace("{part}", Math.round(e.progress * 100))
     }
     function verb(e) {
         return { available: t.update_install, ready: t.update_now, setup: t.update_run_setup, failed: e.latest ? t.update_retry : "" }[e.state] || ""

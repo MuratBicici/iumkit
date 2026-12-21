@@ -37,10 +37,11 @@ log = logging.getLogger("ium.updates")
 GITHUB = "https://github.com"
 DAY = 24 * 3600
 FEED_LIMIT, PACK_LIMIT, SETUP_LIMIT = 64 * 1024, 32 * 1024 * 1024, 400 * 1024 * 1024
+SILENT = ("/SILENT", "/SP-", "/SUPPRESSMSGBOXES", "/NORESTART")  # an installer that shows how far it is and asks nothing
 FILE = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]{0,119}")
 
-SOURCE, UNCHECKED, UNPUBLISHED, CURRENT, AVAILABLE, LOADING, READY, SETUP, FAILED = (
-    "source", "unchecked", "unpublished", "current", "available", "loading", "ready", "setup", "failed")
+SOURCE, UNCHECKED, UNPUBLISHED, CURRENT, AVAILABLE, LOADING, READY, SETUP, HOST, FAILED = (
+    "source", "unchecked", "unpublished", "current", "available", "loading", "ready", "setup", "host", "failed")
 
 
 class UpdateError(Exception):
@@ -49,13 +50,15 @@ class UpdateError(Exception):
 
 @dataclass(frozen=True)
 class Subject:
-    """Something that can be updated. `packed`: its code comes from a pack; False: it runs from source and is not replaced."""
+    """Something that can be updated. `packed`: its code comes from a pack; False: it runs from source and is not replaced.
+    `whole`: it has a program of its own, which its full installer replaces; False: it belongs to a host, whose update it waits for."""
 
     id: str
     name: str
     version: str
     repository: str
     packed: bool = True
+    whole: bool = True
 
 
 def base_url() -> str:
@@ -91,6 +94,11 @@ def read_feed(data: bytes, module_id: str) -> dict:
             raise UpdateError(f"update.json: bad {part}")
         out[part] = {"name": file["name"], "size": file["size"], "sha256": file["sha256"]}
     return out
+
+
+def by_pack(feed: dict, engine: str = __version__) -> bool:
+    """Can this program run the release's pack, or does it need a newer program?"""
+    return bool(feed["pack"]) and engine_fits(feed["engine"], engine) and not packs.missing(feed["needs"])
 
 
 def _open(url: str):
@@ -144,6 +152,17 @@ def download(url: str, file: dict, target: Path, progress: Callable[[float], Non
     return target
 
 
+def find(repository: str, module_id: str) -> dict | None:
+    """The newest release of a module; None when nothing has been published. For a worker thread."""
+    data = fetch(f"{base_url()}/{repository}/releases/latest/download/update.json", FEED_LIMIT)
+    return read_feed(data, module_id) if data is not None else None
+
+
+def get(repository: str, version: str, file: dict, progress: Callable[[float], None] = lambda part: None) -> Path:
+    """Downloads one file of a release into the family's `updates` folder. For a worker thread."""
+    return download(f"{base_url()}/{repository}/releases/download/v{version}/{file['name']}", file, family_root() / "updates" / file["name"], progress)
+
+
 class _Job(QRunnable):
     class Signals(QObject):
         done = Signal(object, object)  # (result, error)
@@ -168,6 +187,27 @@ class _Job(QRunnable):
             pass  # the program has ended meanwhile
 
 
+class Jobs:
+    """Work on threads. `done(result, error)` and `progress(part)` are called on the main thread; error is a text or None."""
+
+    def __init__(self) -> None:
+        self._running: set[_Job] = set()
+
+    def start(self, work: Callable, done: Callable, progress: Callable | None = None) -> None:
+        """`work(progress)` returns the result, or raises."""
+        job = _Job(work)
+        self._running.add(job)
+
+        def finish(result, error):
+            QTimer.singleShot(0, lambda: self._running.discard(job))  # its signal is still being delivered
+            done(result, error)
+
+        job.signals.done.connect(finish)
+        if progress:
+            job.signals.progress.connect(progress)
+        QThreadPool.globalInstance().start(job)
+
+
 class Updates(QObject):
     """In QML: `system.updates`: entries, working, count, checked, mode, check(), install(id), installAll(), page(id).
 
@@ -186,7 +226,7 @@ class Updates(QObject):
         self._busy: dict[str, float] = {}   # id -> how much is downloaded
         self._checking: set[str] = set()
         self._errors: dict[str, str] = {}
-        self._jobs: set[_Job] = set()
+        self._jobs = Jobs()
         self._told: set[tuple[str, str]] = set()
         self._install_after = False
         self._asked: set[str] = set()       # the user wants these used as soon as that is possible
@@ -229,7 +269,7 @@ class Updates(QObject):
         return feed
 
     def _by_pack(self, feed: dict) -> bool:
-        return bool(feed["pack"]) and engine_fits(feed["engine"], self._engine) and not packs.missing(feed["needs"])
+        return by_pack(feed, self._engine)
 
     def _on_disk(self, subject: Subject, feed: dict) -> bool:
         return any(pack.version == feed["version"] for pack in packs.candidates(subject.id))
@@ -246,7 +286,7 @@ class Updates(QObject):
         if not subject.packed:
             return SOURCE
         if not self._by_pack(feed):
-            return SETUP
+            return SETUP if subject.whole else HOST
         if packs.is_bad(subject.id, feed["version"]) or subject.id in self._errors:
             return FAILED
         return READY if self._on_disk(subject, feed) else AVAILABLE
@@ -298,19 +338,14 @@ class Updates(QObject):
         for subject in subjects:
             self._checking.add(subject.id)
             self._errors.pop(subject.id, None)
-            url = f"{base_url()}/{subject.repository}/releases/latest/download/update.json"
-            self._start(lambda _progress, url=url: fetch(url, FEED_LIMIT), lambda data, error, subject=subject: self._looked(subject, data, error))
+            self._jobs.start(lambda _progress, subject=subject: find(subject.repository, subject.id), lambda feed, error, subject=subject: self._looked(subject, feed, error))
         self.changed.emit()
 
-    def _looked(self, subject: Subject, data: bytes | None, error: str | None) -> None:
+    def _looked(self, subject: Subject, feed: dict | None, error: str | None) -> None:
         self._checking.discard(subject.id)
-        try:
-            if error is None:
-                feed = read_feed(data, subject.id) if data is not None else None
-                self._known[subject.id] = {"checked": int(time.time()), "feed": feed}
-        except UpdateError as wrong:
-            error = str(wrong)
-        if error is not None:
+        if error is None:
+            self._known[subject.id] = {"checked": int(time.time()), "feed": feed}
+        else:
             log.warning("No look for %s: %s", subject.name, error)
             self._errors[subject.id] = error
         if not self._checking:
@@ -348,28 +383,28 @@ class Updates(QObject):
         if feed is None or not subject.packed or module_id in self._busy or not REPOSITORY.fullmatch(subject.repository):
             return
         self._errors.pop(module_id, None)
-        by_pack = self._by_pack(feed)
-        if by_pack and self._on_disk(subject, feed):
+        small = self._by_pack(feed)
+        if not small and not subject.whole:
+            return  # its host has to be updated first
+        if small and self._on_disk(subject, feed):
             self._use(module_id, now=True)  # a click on one that waits: now, even with a window open
             return
-        file = feed["pack"] if by_pack else feed["setup"]
-        if file is None or not by_pack and portable_root():
+        file = feed["pack"] if small else feed["setup"]
+        if file is None or not small and portable_root():
             self.page(module_id)  # nothing to run here: the release's page
             return
         self._busy[module_id] = 0.0
-        url = f"{base_url()}/{subject.repository}/releases/download/v{feed['version']}/{file['name']}"
-        target = family_root() / "updates" / file["name"]
 
         def work(progress):
-            download(url, file, target, progress)
-            if by_pack:
+            target = get(subject.repository, feed["version"], file, progress)
+            if small:
                 try:
                     packs.install(target, module_id, feed["version"])
                 finally:
                     target.unlink(missing_ok=True)
             return target
 
-        self._start(work, lambda result, error: self._loaded(subject, by_pack, result, error), lambda part: self._progress(module_id, part))
+        self._jobs.start(work, lambda result, error: self._loaded(subject, small, result, error), lambda part: self._progress(module_id, part))
         self.changed.emit()
 
     def _progress(self, module_id: str, part: float) -> None:
@@ -377,12 +412,12 @@ class Updates(QObject):
             self._busy[module_id] = part
             self.changed.emit()
 
-    def _loaded(self, subject: Subject, by_pack: bool, result: Path | None, error: str | None) -> None:
+    def _loaded(self, subject: Subject, small: bool, result: Path | None, error: str | None) -> None:
         self._busy.pop(subject.id, None)
         if error is not None:
             log.warning("%s was not updated: %s", subject.name, error)
             self._errors[subject.id] = error
-        elif by_pack:
+        elif small:
             self._use(subject.id)
         else:
             self._run_setup(result)
@@ -391,7 +426,7 @@ class Updates(QObject):
     def _run_setup(self, setup: Path) -> None:
         """The installer asks this program to quit and starts the new one."""
         log.info("Starting %s", setup.name)
-        subprocess.Popen([str(setup), "/SILENT", "/SP-", "/SUPPRESSMSGBOXES", "/NORESTART"], close_fds=True)
+        subprocess.Popen([str(setup), *SILENT], close_fds=True)
 
     def _use(self, module_id: str, now: bool = False) -> None:
         if self._renew(module_id, now):
@@ -415,20 +450,6 @@ class Updates(QObject):
         subject = next((s for s in self._subjects() if s.id == module_id), None)
         if subject and REPOSITORY.fullmatch(subject.repository):
             QDesktopServices.openUrl(QUrl(f"{GITHUB}/{subject.repository}/releases"))
-
-    # --- threads ---
-    def _start(self, work: Callable, done: Callable, progress: Callable | None = None) -> None:
-        job = _Job(work)
-        self._jobs.add(job)
-
-        def finish(result, error):
-            QTimer.singleShot(0, lambda: self._jobs.discard(job))  # its signal is still being delivered
-            done(result, error)
-
-        job.signals.done.connect(finish)
-        if progress:
-            job.signals.progress.connect(progress)
-        QThreadPool.globalInstance().start(job)
 
 
 def tidy() -> None:

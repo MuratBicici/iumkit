@@ -10,7 +10,7 @@ from .store import Settings, read_json
 MODES = ("dark", "light", "auto")          # auto: like Windows
 SOURCES = ("wallpaper", "fixed")
 UPDATES = ("auto", "ask", "off")
-DEFAULTS = {"theme_mode": "dark", "theme_source": "wallpaper", "theme_hue": 230, "updates": "auto"}
+DEFAULTS = {"theme_mode": "dark", "theme_source": "wallpaper", "theme_hue": 230, "updates": "auto", "host_offered": False}
 CHOICES = {"theme_mode": MODES, "theme_source": SOURCES, "updates": UPDATES}
 
 

@@ -64,7 +64,17 @@ for ten seconds. If it does not start, or stops twice before that, it is given u
 Trying it out: `IUM_UPDATES=http://127.0.0.1:8000` takes a server on this computer in GitHub's place
 (`<server>/<owner>/<repository>/releases/latest/download/update.json`). Other addresses are ignored.
 
+### From single modules to Corium
+
+Whoever has one module and installs another is asked once, by a small card after a window has closed, whether Corium should run them together (`offer`).
+Never again after that, whatever the answer; a line in the settings stays. A yes fetches Corium's installer, runs it and starts Corium with `--beside`.
+A module that Corium added, or whose own program it removed, *belongs to* Corium: its entry in the registry names Corium's program and `"host": "corium"`,
+and `packs/<id>/host.txt` tells the module's own uninstaller to leave the pack and the entry alone.
+
 ### Packaging
+
+Parts of Qt no ium window loads are left out (`UNUSED` in `packaging`): the ready-made control styles, drawing without a graphics card for OpenGL, Qt's own OpenSSL.
+A module that wants one of them has to take it off that list, and a new program is needed then.
 
 `packaging/<id>.spec` calls `iumkit.packaging.build("<id>", SPECPATH)` and `packaging/run.py` calls `iumkit.launch.main("<id>")`. The whole standard
 library goes in, since a later pack may import more than today's. Helper scripts that need a process of their own are started with

@@ -13,7 +13,7 @@ from PySide6.QtCore import Property, QObject, QRect, QRectF, QTimer, QUrl, Signa
 from PySide6.QtGui import QAction, QIcon
 from PySide6.QtWidgets import QMenu, QSystemTrayIcon
 
-from . import app, autostart, launch, updates
+from . import app, autostart, launch, offer, updates
 from .hotkey import Hotkey, parse
 from .i18n import I18n
 from .manifest import Manifest
@@ -40,10 +40,10 @@ class System(QObject):
     changed = Signal()
 
     def __init__(self, manifest: Manifest, settings: Settings, hotkey: Hotkey, hosted: bool = False, host: Host | None = None,
-                 updates: QObject | None = None) -> None:
+                 updates: QObject | None = None, offer: QObject | None = None) -> None:
         super().__init__()
         self._manifest, self._settings, self._hotkey, self._taken, self._hosted = manifest, settings, hotkey, False, hosted
-        self._host, self._updates = host, updates
+        self._host, self._updates, self._offer = host, updates, offer
         hotkey.failed.connect(self._failed)
         self.start()
 
@@ -61,6 +61,7 @@ class System(QObject):
     hosted = Property(bool, lambda self: self._hosted, constant=True)  # then the host starts with Windows, not the module
     hostName = Property(str, lambda self: self._host.manifest.name if self._host and hasattr(self._host, "show_settings") else "", constant=True)
     updates = Property(QObject, lambda self: self._updates, constant=True)  # None inside a host, which looks after them
+    offer = Property(QObject, lambda self: self._offer, constant=True)  # the way to a host, for a module on its own; else None
     autostart = Property(bool, lambda self: autostart.enabled(self._manifest.name), notify=changed)
 
     @Slot(bool)
@@ -116,7 +117,10 @@ class Module(QObject):
         self.hotkey = Hotkey()
         self.hotkey.pressed.connect(lambda: self.handle("show"))
         self.updates = updates.Updates(self.theme.family, self.update_subjects, self.renew) if host is None else None
-        self.system = System(manifest, self.settings, self.hotkey, hosted=host is not None, host=host, updates=self.updates)
+        # A host has nothing to be offered. What it can run has an `entry`
+        self.offer = offer.HostOffer(manifest.id, manifest.name, self.theme.family, {"theme": self.theme, "i18n": self.i18n},
+                                     lambda: launch.current is not None) if host is None and manifest.entry else None
+        self.system = System(manifest, self.settings, self.hotkey, hosted=host is not None, host=host, updates=self.updates, offer=self.offer)
         self.window: OverlayWindow | None = None
         self._trims = host is None and self.trims
         self._pending: tuple[str, QRect | None] | None = None  # a command (and its bar piece) that came while the window was closing
@@ -243,6 +247,8 @@ class Module(QObject):
             shortcut = " + ".join(p.capitalize() for p in self.settings.get("shortcut").split("+")) if WINDOWS else ""
             if shortcut and not self.system.shortcutTaken and self.tray:
                 self.tray.showMessage(self.manifest.name, self.i18n.text("still_here", name=self.manifest.name, shortcut=shortcut), self.tray.icon(), 6000)
+        elif self.offer:  # not together with the greeting: one word at a time
+            self.offer.look()
 
     def dialog(self, is_open: bool) -> None:
         if self.window:
@@ -258,6 +264,8 @@ class Module(QObject):
     def stop(self) -> None:
         if self.updates:
             self.updates.stop()
+        if self.offer:
+            self.offer.close_now()
         if self.tray:
             self.tray.hide()
         self.hotkey.release()

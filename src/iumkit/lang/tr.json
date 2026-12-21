@@ -47,5 +47,16 @@
   "update_page": "Yenilikler",
   "update_found": "Yeni sürüm var: {names}",
   "host_note": "Görünümü, güncellemeleri ve Windows ile başlamayı bütün modüller için {host} yönetir.",
-  "host_open": "{host} ayarları"
+  "host_open": "{host} ayarları",
+  "update_host": "{version} için önce {host} güncellenmeli",
+  "offer_title": "{host} ile birlikte",
+  "offer_hint": "{names}: {host} hepsini tek programda çalıştırır. Notların ve ayarların aynen kalır.",
+  "offer_go": "{host}'a geç",
+  "offer_stay": "Böyle kalsın",
+  "offer_looking": "Bakılıyor…",
+  "offer_loading": "{host} indiriliyor, %{part}",
+  "offer_installing": "{host} kuruluyor…",
+  "offer_unpublished": "{host} henüz yayınlanmadı",
+  "offer_failed": "{host} kurulamadı",
+  "offer_close": "Kapat"
 }

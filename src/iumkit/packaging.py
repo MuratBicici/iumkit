@@ -18,7 +18,14 @@ from .release import files
 
 QT = ("QtCore", "QtGui", "QtWidgets", "QtNetwork", "QtQml", "QtQuick")
 # Parts of Qt no ium window loads
-UNUSED = ("QtQuick/VirtualKeyboard", "QtQuick3D", "QtTest", "QtQuick/LocalStorage", "QtQuick/Particles", "VirtualKeyboard", "Qt6Designer", "libQt6Designer", "/translations/")
+UNUSED = ("QtQuick/VirtualKeyboard", "QtQuick3D", "QtTest", "QtQuick/LocalStorage", "QtQuick/Particles", "VirtualKeyboard", "Qt6Designer", "libQt6Designer", "/translations/",
+          "opengl32sw.dll",  # draws without a graphics card, for OpenGL only; ium windows use Direct3D, which has its own way
+          "qdirect2d.dll", "Qt/labs", "Qt6Labs", "QtQuick/Pdf", "QtQuick/Scene", "QtQuick/Timeline",
+          # Ready-made looks for buttons and lists. The file dialogs need the plain one, called Basic
+          *(f"{where}{style}" for style in ("FluentWinUI3", "Imagine", "Material", "Universal", "Fusion", "Windows") for where in ("QtQuick/Controls/", "Qt6QuickControls2")),
+          "QtQuick/NativeStyle", "Qt6QuickNativeStyle",
+          # Encrypted connections through Qt: the engine reads its updates with Python, which brings its own
+          "qopensslbackend", "libcrypto-3-x64", "libssl-3-x64")
 NOT_SHIPPED = {"tkinter", "_tkinter", "turtle", "turtledemo", "idlelib", "test", "lib2to3", "ensurepip", "venv", "distutils", "msilib", "pydoc_data", "antigravity", "this"}
 
 

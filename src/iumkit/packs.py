@@ -139,6 +139,31 @@ def install(archive: Path, module_id: str, version: str) -> Pack:
     return Pack(module_id, version, target)
 
 
+def keep(pack: Pack) -> Pack:
+    """The same pack in the family's folder: for a host that goes on running a module whose own program is about to go."""
+    target = folder(pack.id) / pack.version
+    if pack.root == target:
+        return pack
+    target.parent.mkdir(parents=True, exist_ok=True)
+    temp = Path(tempfile.mkdtemp(prefix=".new-", dir=target.parent))
+    try:
+        shutil.copytree(pack.root / pack.id, temp / pack.id, ignore=shutil.ignore_patterns("__pycache__"))
+        if target.is_dir():
+            shutil.rmtree(target)
+        os.replace(temp, target)
+    except OSError as error:
+        raise PackError(str(error)) from error
+    finally:
+        shutil.rmtree(temp, ignore_errors=True)
+    _write(pack.id, good=pack.version, trying={}, bad=[v for v in _state(pack.id).get("bad", []) if v != pack.version])
+    return Pack(pack.id, pack.version, target)
+
+
+def remove(module_id: str) -> None:
+    """Every pack of a module, and what is known about them. The module's settings are elsewhere and stay."""
+    shutil.rmtree(folder(module_id), ignore_errors=True)
+
+
 # --- a new version proves itself: it is "trying" until it has run for a while ---
 def _alive(pid: int) -> bool:
     if not pid or sys.platform != "win32":
