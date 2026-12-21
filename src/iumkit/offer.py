@@ -42,6 +42,7 @@ def install_host(progress: Callable[[float], None], told: Callable[[str], None] 
     setup = updates.get(REPOSITORY, release["version"], release["setup"], progress)
     told(INSTALLING)
     code = run([str(setup), *updates.SILENT], check=False).returncode
+    setup.unlink(missing_ok=True)  # it is not needed twice, and larger than all modules together
     program = next((e["executable"] for e in registry.installed() if e["id"] == HOST_ID), "")
     if code or not program:
         raise updates.UpdateError(f"the installer ended with {code}")

@@ -59,6 +59,7 @@ def test_after_a_yes_the_installer_runs_and_says_where_corium_is(tmp_path, monke
     release = {"version": "0.3.0", "setup": {"name": "Corium-0.3.0-setup.exe", "size": 5, "sha256": "0" * 64}}
     monkeypatch.setattr(updates, "find", lambda repository, module_id: release if (repository, module_id) == ("MuratBicici/Corium", "corium") else None)
     monkeypatch.setattr(updates, "get", lambda *_: tmp_path / "setup.exe")
+    (tmp_path / "setup.exe").write_bytes(b"x")
     ran, told = [], []
 
     def run(command, check):
@@ -68,6 +69,7 @@ def test_after_a_yes_the_installer_runs_and_says_where_corium_is(tmp_path, monke
 
     assert offer.install_host(lambda part: None, told.append, run) == sys.executable
     assert ran == [[str(tmp_path / "setup.exe"), *updates.SILENT]] and told == [offer.INSTALLING]
+    assert not (tmp_path / "setup.exe").exists()
     with pytest.raises(updates.UpdateError):
         offer.install_host(lambda part: None, told.append, lambda *_a, **_k: SimpleNamespace(returncode=2))  # the user stopped it
     release["setup"] = None
