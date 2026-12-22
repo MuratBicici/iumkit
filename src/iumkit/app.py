@@ -17,11 +17,11 @@ from PySide6.QtWidgets import QApplication
 
 from . import __version__, launch, packs, registry
 from .manifest import Manifest, ManifestError, engine_fits
-from .paths import WINDOWS, module_root
+from .paths import WINDOWS, module_root, portable_root
 
 log = logging.getLogger("ium.app")
 SETTLED = 10_000  # a new version that has run this long is a good one
-_again = False
+_again = ""  # the command to start again with
 
 
 def launch_command(manifest: Manifest, *arguments: str) -> str:
@@ -30,11 +30,12 @@ def launch_command(manifest: Manifest, *arguments: str) -> str:
     return " ".join([program, *arguments])
 
 
-def restart(app: QApplication) -> None:
-    """Ends the program and starts it again, quietly: a new version is there."""
+def restart(app: QApplication, command: str = "wait") -> None:
+    """Ends the program and starts it again with `command`: a new version is there."""
     global _again
-    _again = True
-    app.quit()
+    _again = command
+    # Not inside the click that asked: Qt ends the program when the button goes away while its click is being handled
+    QTimer.singleShot(0, app, app.quit)
 
 
 class Instance(QObject):
@@ -45,7 +46,7 @@ class Instance(QObject):
     def __init__(self, module_id: str, folder: Path) -> None:
         super().__init__()
         user = "".join(c for c in os.environ.get("USERNAME") or os.environ.get("USER") or "user" if c.isalnum())
-        self.name = f"ium-{module_id}-{user}" + (f"-{abs(hash_text(str(folder))):x}" if os.environ.get("IUM_HOME") else "")
+        self.name = f"ium-{module_id}-{user}" + (f"-{abs(hash_text(str(folder))):x}" if os.environ.get("IUM_HOME") or portable_root() else "")
         self._lock = QLockFile(str(folder / "running.lock"))
         self._lock.setStaleLockTime(0)
         self._server: QLocalServer | None = None
@@ -173,6 +174,6 @@ def run(manifest: Manifest, start: Callable[[QApplication, Instance], Callable[[
     instance.release()
     if _again:
         arguments = [] if getattr(sys, "frozen", False) else ["-m", manifest.id]
-        subprocess.Popen([sys.executable, *arguments, "--wait"], close_fds=True)
+        subprocess.Popen([sys.executable, *arguments, f"--{_again}"], close_fds=True)
     logging.shutdown()
     return code

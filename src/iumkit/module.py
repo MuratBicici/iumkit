@@ -171,10 +171,12 @@ class Module(QObject):
         return [updates.Subject(m.id, m.name, m.version, m.update, packed=launch.current is not None)]
 
     def renew(self, _module_id: str, now: bool) -> bool:
-        """Starts again with the newest version, but not under the user's hands."""
-        if not now and self.window and self.window.isVisible():
+        """Starts again with the newest version, but not under the user's hands. Whoever asked for it with the window open gets it back."""
+        is_open = self.window is not None and self.window.isVisible()
+        if not now and is_open:
             return False
-        app.restart(self.qt)
+        commands = self.manifest.commands
+        app.restart(self.qt, "wait" if not is_open else "settings" if "settings" in commands else commands[0])
         return True
 
     def _updates_found(self, names: list[str]) -> None:
