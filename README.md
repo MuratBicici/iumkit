@@ -106,6 +106,12 @@ SettingsPage {
 `key` is the key in the module's `defaults`. Alone, a module also shows the look, the updates and "start with Windows". Inside a host that has
 `manifest` and `show_settings()`, those are the host's, and the page leads there.
 
+## Pictures and long lists
+
+`Crisp` is an `Image` for icons: give it `size`, and it is drawn on whole screen pixels at every scaling, keeps the old picture until the next one is
+loaded, and says with `painted` whether there is one to see. `Icon` is a `Crisp` with the family's shapes. `Edges { flick: list }` fades the end of a
+list that goes on.
+
 ## Portable mode
 
 A file named `portable.txt` next to the executable keeps all data in a `data` folder beside it.

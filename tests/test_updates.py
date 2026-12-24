@@ -382,3 +382,11 @@ def test_only_this_computer_can_stand_in_for_github(monkeypatch):
     for other in ("https://example.com", "http://example.com", "http://127.0.0.1.example.com", "ftp://localhost"):
         monkeypatch.setenv("IUM_UPDATES", other)
         assert updates.base_url() == "https://github.com"
+
+
+def test_many_new_versions_are_counted_instead_of_named():
+    from iumkit.module import Module
+
+    words = type("Bare", (), {"i18n": type("Texts", (), {"text": staticmethod(lambda key, **values: (key, values))})()})()
+    assert Module.update_words(words, ["Corium", "Sonium"]) == ("update_found", {"names": "Corium, Sonium"})
+    assert Module.update_words(words, ["Corium", "Sonium", "Trayium"]) == ("update_found_many", {"count": 3})

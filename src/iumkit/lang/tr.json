@@ -1,5 +1,6 @@
 {
   "_name": "Türkçe",
+  "percent": "%{value}",
   "general": "Genel",
   "shortcut": "Kısayol",
   "shortcut_press": "Tuşlara bas",
@@ -46,6 +47,7 @@
   "update_all": "Hepsini güncelle",
   "update_page": "Yenilikler",
   "update_found": "Yeni sürüm var: {names}",
+  "update_found_many": "{count} yeni sürüm var",
   "host_note": "Görünümü, güncellemeleri ve Windows ile başlamayı bütün modüller için {host} yönetir.",
   "host_open": "{host} ayarları",
   "update_host": "{version} için önce {host} güncellenmeli",

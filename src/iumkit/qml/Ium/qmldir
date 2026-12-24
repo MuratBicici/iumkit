@@ -11,3 +11,5 @@ SettingSwitch 1.0 SettingSwitch.qml
 SettingChoice 1.0 SettingChoice.qml
 AppearanceSettings 1.0 AppearanceSettings.qml
 UpdateSettings 1.0 UpdateSettings.qml
+Crisp 1.0 Crisp.qml
+Edges 1.0 Edges.qml

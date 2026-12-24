@@ -179,9 +179,13 @@ class Module(QObject):
         app.restart(self.qt, "wait" if not is_open else "settings" if "settings" in commands else commands[0])
         return True
 
+    def update_words(self, names: list[str]) -> str:
+        """Short enough for a card: more than two names would be cut in the middle."""
+        return self.i18n.text("update_found", names=", ".join(names)) if len(names) < 3 else self.i18n.text("update_found_many", count=len(names))
+
     def _updates_found(self, names: list[str]) -> None:
         if self.tray:
-            self.tray.showMessage(self.manifest.name, self.i18n.text("update_found", names=", ".join(names)), self.tray.icon(), 6000)
+            self.tray.showMessage(self.manifest.name, self.update_words(names), self.tray.icon(), 6000)
 
     # --- tray ---
     def _make_tray(self) -> None:

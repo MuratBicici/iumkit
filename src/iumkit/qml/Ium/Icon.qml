@@ -1,12 +1,11 @@
 import QtQuick
 
 // Small SVG pictures. Not QtQuick.Shapes: shapes stay empty after the window gave its graphics memory back.
-Image {
+Crisp {
     id: icon
     property string name: ""
     property color color: "white"
     property bool filled: false
-    property real size: 20
     readonly property var paths: ({
         heart: "M12 20.5 C5 15.5 3 12 3 8.8 A4.8 4.8 0 0 1 12 6.5 A4.8 4.8 0 0 1 21 8.8 C21 12 19 15.5 12 20.5 Z",
         morning: "M4 18 H20 M7 18 A5 5 0 0 1 17 18 M12 9 V4 M9.5 6.5 L12 4 L14.5 6.5 M5 11.5 L6.4 12.9 M19 11.5 L17.6 12.9 M8 21.5 H16",
@@ -27,9 +26,6 @@ Image {
         picture: "M5 4.5 H19 A2 2 0 0 1 21 6.5 V17.5 A2 2 0 0 1 19 19.5 H5 A2 2 0 0 1 3 17.5 V6.5 A2 2 0 0 1 5 4.5 Z M3.5 16.5 L9 11 L14.5 16.5 M13 15 L15.5 12.5 L20.5 17.5 M17 9 A1.5 1.5 0 1 1 14 9 A1.5 1.5 0 1 1 17 9"
     })
     readonly property string ink: String(Qt.rgba(color.r, color.g, color.b, 1))
-    width: size; height: size
-    sourceSize: Qt.size(Math.ceil(size * Screen.devicePixelRatio), Math.ceil(size * Screen.devicePixelRatio))
-    smooth: true
     source: !paths[name] ? "" : "data:image/svg+xml;utf8," + encodeURIComponent(
         '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="' + paths[name] + '" fill="' + (filled ? ink : "none")
         + '" stroke="' + ink + '" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>')

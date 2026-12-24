@@ -1,5 +1,6 @@
 {
   "_name": "English",
+  "percent": "{value}%",
   "general": "General",
   "shortcut": "Shortcut",
   "shortcut_press": "Press the keys",
@@ -46,6 +47,7 @@
   "update_all": "Update all",
   "update_page": "What is new",
   "update_found": "New version: {names}",
+  "update_found_many": "{count} new versions",
   "host_note": "{host} looks after the look, the updates and starting with Windows, for all modules together.",
   "host_open": "{host}'s settings",
   "update_host": "{version} needs a newer {host} first",

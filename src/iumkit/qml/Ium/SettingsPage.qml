@@ -40,15 +40,5 @@ Item {
             }
         }
     }
-    Rectangle {  // more below
-        id: more
-        anchors { left: parent.left; right: parent.right; bottom: parent.bottom }
-        height: 36; opacity: flick.interactive && !flick.atYEnd ? 1 : 0; visible: opacity > 0
-        Behavior on opacity { NumberAnimation { duration: 160 } }
-        readonly property color ground: theme.colors.base
-        gradient: Gradient {
-            GradientStop { position: 0; color: Qt.rgba(more.ground.r, more.ground.g, more.ground.b, 0) }
-            GradientStop { position: 1; color: more.ground }
-        }
-    }
+    Edges { flick: flick }
 }

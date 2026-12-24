@@ -43,7 +43,7 @@ SettingsGroup {
                 Column {
                     anchors { left: parent.left; right: act.visible ? act.left : parent.right; rightMargin: act.visible ? 10 : 0; verticalCenter: parent.verticalCenter }
                     Label { width: parent.width; elide: Text.ElideRight; text: line.modelData.name + " " + line.modelData.version }
-                    Label { width: parent.width; elide: Text.ElideRight; dim: true; text: up.words(line.modelData); color: line.modelData.state === "failed" ? theme.colors.accent2 : theme.colors.muted }
+                    Label { width: parent.width; elide: Text.ElideRight; dim: true; text: up.words(line.modelData); color: line.modelData.state === "failed" ? theme.colors.text : theme.colors.muted }
                 }
                 Pill {
                     id: act
