@@ -74,6 +74,8 @@ class Manifest:
     bar: tuple[BarPiece, ...] = ()
     needs: tuple[str, ...] = ()  # imports besides Python, Qt and the engine; a host without them cannot run the module
     update: str = ""  # "owner/Repository" on GitHub, whose releases hold the updates
+    early: bool = False  # a host starts it before the others: something is wrong on the screen until it runs (Gubernium)
+    after_taskbar: bool = False  # a host starts it when Explorer's taskbar is there, because it stands in for it (Trayium)
 
     @classmethod
     def load(cls, path: Path) -> "Manifest":
@@ -102,4 +104,8 @@ class Manifest:
             raise ManifestError(f"{path.name}: bad needs")
         if not isinstance(update, str) or update and not REPOSITORY.fullmatch(update):
             raise ManifestError(f"{path.name}: bad update {update!r}")
-        return cls(data["id"], data["name"], data["version"], data["engine"], data.get("icon", ""), data.get("summary", {}), commands, entry, bar, tuple(needs), update)
+        early, after_taskbar = data.get("early", False), data.get("after_taskbar", False)
+        if not isinstance(early, bool) or not isinstance(after_taskbar, bool):
+            raise ManifestError(f"{path.name}: early and after_taskbar must be true or false")
+        return cls(data["id"], data["name"], data["version"], data["engine"], data.get("icon", ""), data.get("summary", {}), commands, entry, bar, tuple(needs), update,
+                   early, after_taskbar)

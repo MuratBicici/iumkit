@@ -100,6 +100,14 @@ def best(module_id: str, bundled: Path | None = None) -> Pack | None:
     return next(iter(candidates(module_id, bundled)), None)
 
 
+def glance(module_id: str, bundled: Path | None = None) -> Manifest | None:
+    """What the newest pack says about itself. Quick, and only for planning: whether it can run here is not asked."""
+    here, bad = folder(module_id), _state(module_id).get("bad", [])
+    fetched = [p for p in here.iterdir() if p.is_dir() and re.fullmatch(r"\d+(\.\d+){1,2}", p.name) and p.name not in bad] if here.is_dir() else []
+    roots = [*([Path(bundled)] if bundled else []), *([max(fetched, key=lambda p: version_tuple(p.name))] if fetched else [])]
+    return max((m for m in (read(root, module_id) for root in roots) if m), key=lambda m: version_tuple(m.version), default=None)
+
+
 def _checked(archive: zipfile.ZipFile, module_id: str) -> None:
     total = 0
     for info in archive.infolist():

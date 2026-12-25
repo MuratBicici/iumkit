@@ -15,12 +15,13 @@ from PySide6.QtGui import QSurfaceFormat
 from PySide6.QtNetwork import QLocalServer, QLocalSocket
 from PySide6.QtWidgets import QApplication
 
-from . import __version__, launch, packs, registry
+from . import __version__, autostart, launch, packs, registry
 from .manifest import Manifest, ManifestError, engine_fits
 from .paths import WINDOWS, module_root, portable_root
 
 log = logging.getLogger("ium.app")
 SETTLED = 10_000  # a new version that has run this long is a good one
+PATIENCE = 8000   # ms: a copy that is still starting does not read before its event loop runs, on a busy computer that takes seconds
 _again = ""  # the command to start again with
 
 
@@ -36,6 +37,11 @@ def restart(app: QApplication, command: str = "wait") -> None:
     _again = command
     # Not inside the click that asked: Qt ends the program when the button goes away while its click is being handled
     QTimer.singleShot(0, app, app.quit)
+
+
+def restarting() -> bool:
+    """The program is ending only to start again with a new version."""
+    return bool(_again)
 
 
 class Instance(QObject):
@@ -56,15 +62,25 @@ class Instance(QObject):
         self._reader.timeout.connect(self._read)
 
     def send(self, command: str) -> bool:
-        socket = QLocalSocket()
-        socket.connectToServer(self.name)
-        if not socket.waitForConnected(400):
-            return False
-        socket.write(command.encode() + b"\n")
-        socket.flush()
-        socket.waitForBytesWritten(400)
-        socket.disconnectFromServer()
+        """True: the running copy has the command. It waits until that copy reads, so not for a thread that draws (see `send` below)."""
+        return send(self.name, command)
+
+    def tell(self, command: str) -> bool:
+        """Like send, also when the other copy has only just been started and does not listen yet. False: there is none."""
+        deadline = time.monotonic() + PATIENCE / 1000
+        while not self.send(command):
+            if self._lock.tryLock(0):
+                self._lock.unlock()
+                return False
+            if time.monotonic() > deadline:
+                log.error("Another copy is running but does not answer")
+                return False
+            time.sleep(0.05)
         return True
+
+    def claim_quietly(self) -> bool:
+        """For a host: takes the module's place unless a copy of its own runs. That one is not spoken to, so nothing is waited for."""
+        return self._lock.tryLock(0) and self._listen()
 
     def claim(self, command: str) -> bool:
         """True: we are the running copy. False: another one has taken the command."""
@@ -78,6 +94,9 @@ class Instance(QObject):
             time.sleep(0.1)
         else:
             return False
+        return self._listen()
+
+    def _listen(self) -> bool:
         QLocalServer.removeServer(self.name)
         self._server = QLocalServer(self)
         self._server.setSocketOptions(QLocalServer.SocketOption.UserAccessOption)
@@ -113,6 +132,23 @@ class Instance(QObject):
         if self._server:
             self._server.close()
         self._lock.unlock()
+
+
+def send(name: str, command: str, patience: int = PATIENCE) -> bool:
+    """To the copy that listens as `name`. Any thread may do it."""
+    socket = QLocalSocket()
+    socket.connectToServer(name)
+    if not socket.waitForConnected(400):
+        return False
+    socket.write(command.encode() + b"\n")
+    socket.flush()
+    end = time.monotonic() + patience / 1000
+    while socket.bytesToWrite():  # gone too early, what is not read yet would be lost
+        left = round((end - time.monotonic()) * 1000)
+        if left <= 0 or not socket.waitForBytesWritten(left):
+            return False
+    socket.disconnectFromServer()
+    return True
 
 
 def hash_text(text: str) -> int:
@@ -152,7 +188,7 @@ def run(manifest: Manifest, start: Callable[[QApplication, Instance], Callable[[
 
     instance = Instance(manifest.id, folder)
     if command == "quit":
-        instance.send("quit")
+        instance.tell("quit")
         return 0
     if not instance.claim(command):
         return 0
@@ -170,6 +206,8 @@ def run(manifest: Manifest, start: Callable[[QApplication, Instance], Callable[[
     QTimer.singleShot(0, lambda: dispatch(command))
     if launch.current:
         QTimer.singleShot(SETTLED, lambda: packs.settled(launch.current))
+        # Only a program that runs on its own gets here. A module that a host has taken in has no entry left to move
+        QTimer.singleShot(SETTLED, lambda: autostart.move(manifest.name, launch_command(manifest, "--wait")))
     code = app.exec()
     instance.release()
     if _again:

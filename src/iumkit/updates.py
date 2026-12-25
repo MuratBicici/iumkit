@@ -10,15 +10,12 @@ says so.
 Who does the work: Corium for itself and the modules it runs, a module on its own for itself (see `Module.update_subjects`).
 """
 
-import hashlib
 import json
 import logging
 import os
 import re
 import subprocess
 import time
-import urllib.error
-import urllib.request
 from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
@@ -101,7 +98,11 @@ def by_pack(feed: dict, engine: str = __version__) -> bool:
     return bool(feed["pack"]) and engine_fits(feed["engine"], engine) and not packs.missing(feed["needs"])
 
 
+# Python's network parts (urllib.request with http, email and ssl, and hashlib) are imported by the functions that use them, which
+# run on worker threads: at the top they would hold up every start, before anything is on the screen, for a look once a day.
 def _open(url: str):
+    import urllib.request
+
     request = urllib.request.Request(url, headers={"User-Agent": "ium-updater", "Accept": "*/*"})
     answer = urllib.request.urlopen(request, timeout=20)
     if urlsplit(url).scheme == "https" and urlsplit(answer.url).scheme != "https":
@@ -112,6 +113,8 @@ def _open(url: str):
 
 def fetch(url: str, limit: int) -> bytes | None:
     """None when there is no such file."""
+    import urllib.error
+
     try:
         with _open(url) as answer:
             data = answer.read(limit + 1)
@@ -128,6 +131,8 @@ def fetch(url: str, limit: int) -> bytes | None:
 
 def download(url: str, file: dict, target: Path, progress: Callable[[float], None] = lambda part: None) -> Path:
     """Into `target`, which appears only when size and sha256 are right."""
+    import hashlib
+
     target.parent.mkdir(parents=True, exist_ok=True)
     temp = target.with_name(target.name + f".{os.getpid()}.part")
     seen, digest, told = 0, hashlib.sha256(), 0.0

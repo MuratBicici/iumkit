@@ -45,6 +45,10 @@ def _registered() -> list[str]:
 
 def main(module_id: str) -> None:
     global current
+    # PyInstaller switches this off, and then every start compiles the packs' code again: with ten modules a third of the time until
+    # Corium is complete. The compiled files lie in `__pycache__` beside the code and go with it; Python looks at the date and size of
+    # the code before it uses one. Where nothing can be written, nothing is.
+    sys.dont_write_bytecode = False
     if len(sys.argv) > 2 and sys.argv[1] == HELPER:
         _helper(sys.argv[2])
         return

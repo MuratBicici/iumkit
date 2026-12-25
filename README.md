@@ -31,7 +31,8 @@ A module can put small pieces on a bar, such as Corium's. It lists them in `modu
 ```
 
 - `entry` is the module's class, for a host that runs the module inside itself. It is also written to the registry.
-- `capsule` is `left`, `center` or `right`; `order` goes from 0 to 999, low first. The bar decides the height (`bar.height` in the piece), the piece its width.
+- `"early": true` asks a host to start the module before the others; `"after_taskbar": true` to start it once Explorer's taskbar is there.
+- `capsule` is `left`, `center` or `right`; `order` goes from 0 to 999, low first. The bar decides the height (`bar.height` in the piece), the piece its width. The user may move pieces, so `order` is only where they begin.
 - A piece sees what the module's window sees (`theme`, `i18n`, `settings`, `system` and the module's own `context()`),
   and `module`: `module.open("show", x, y, width, height)` runs the command with the piece's place on the screen,
   which the module's `area()` reads from `self.anchor`.
